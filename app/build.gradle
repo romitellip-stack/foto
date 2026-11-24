@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'it.helvia.lezioni'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'it.helvia.lezioni'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('helvia-lezioni.jks')
+            storePassword System.getenv('KS_PASS') ?: 'helvialezioni'
+            keyAlias 'helvia'
+            keyPassword System.getenv('KS_PASS') ?: 'helvialezioni'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
