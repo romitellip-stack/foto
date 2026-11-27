@@ -152,6 +152,7 @@ public class TranscribeService extends Service {
         final String key = Prefs.apiKey(this);
         if (key.isEmpty()) throw new IOException("Inserisci la chiave API Gemini nelle impostazioni");
         final GeminiClient api = new GeminiClient(key);
+        if (Prefs.isRetired(job.model)) { job.model = Prefs.model(this); JobStore.update(this, job); }
         final GeminiClient.Cancel cancel = () -> JobStore.isCancelRequested(this, job.id);
         final Uri uri = Uri.parse(job.uri);
         File dir = JobStore.jobDir(this, job.id);

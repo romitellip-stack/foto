@@ -259,7 +259,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> p) { }
         });
-        TextView info = text("Con la chiave gratuita Google può usare i contenuti per migliorare i suoi servizi; con un account a pagamento no. Una lezione di 2 ore costa circa 0,30 € sul piano a pagamento con Gemini 2.5 Flash.", 12.5f, MUTED, false);
+        TextView info = text("Con la chiave gratuita Google può usare i contenuti per migliorare i suoi servizi; con un account a pagamento no. Se Google ritira un modello, sceglierne un altro qui e premere Riprova: le parti già trascritte non vengono rifatte.", 12.5f, MUTED, false);
         info.setPadding(0, dp(12), 0, 0);
         st.addView(info);
         root.addView(st);
@@ -334,7 +334,7 @@ public class MainActivity extends Activity {
                 Button retry = button("Riprova", false);
                 retry.setOnClickListener(v -> {
                     saveFields();
-                    JobStore.retry(this, j.id);
+                    JobStore.retry(this, j.id, Prefs.model(this));
                     TranscribeService.start(this);
                 });
                 btns.addView(retry);

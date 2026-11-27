@@ -56,7 +56,7 @@ public final class JobStore {
             Job j = new Job();
             j.id = o.optString("id"); j.uri = o.optString("uri"); j.name = o.optString("name");
             j.mime = o.optString("mime"); j.size = o.optLong("size"); j.subject = o.optString("subject");
-            j.model = o.optString("model", "gemini-2.5-flash");
+            j.model = o.optString("model", "gemini-3.8-flash");
             j.markRecon = o.optBoolean("markRecon", true); j.summary = o.optBoolean("summary", true);
             j.timestamps = o.optBoolean("timestamps", true);
             j.status = o.optString("status", QUEUED); j.stage = o.optString("stage");
@@ -143,12 +143,13 @@ public final class JobStore {
         }
     }
 
-    public static void retry(Context c, String id) {
+    public static void retry(Context c, String id, String model) {
         synchronized (LOCK) {
             List<Job> list = all(c);
             for (Job j : list) {
                 if (j.id.equals(id)) {
                     j.status = QUEUED; j.stage = "In coda"; j.error = ""; j.cancelRequested = false;
+                    j.model = model;
                 }
             }
             saveAll(c, list);

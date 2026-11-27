@@ -8,14 +8,12 @@ import java.util.Locale;
 final class Prefs {
 
     static final String[] MODELS = {
-            "gemini-2.5-flash",
             "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
             "gemini-3.1-pro-preview",
     };
     static final String[] MODEL_LABELS = {
-            "Gemini 2.5 Flash — gratis, consigliato",
-            "Gemini 3.8 Flash — più recente",
+            "Gemini 3.8 Flash — consigliato",
             "Gemini 3.5 Flash-Lite — più veloce/economico",
             "Gemini 3.1 Pro — massima qualità (lento)",
             "Altro modello (scrivi il nome)…",
@@ -28,7 +26,15 @@ final class Prefs {
     static String apiKey(Context c) { return p(c).getString("apiKey", "").trim(); }
     static void setApiKey(Context c, String v) { p(c).edit().putString("apiKey", v.trim()).apply(); }
 
-    static String model(Context c) { return p(c).getString("model", MODELS[0]); }
+    /** Modelli ritirati da Google: si passa in automatico a quello consigliato. */
+    static String model(Context c) {
+        String m = p(c).getString("model", MODELS[0]);
+        return isRetired(m) ? MODELS[0] : m;
+    }
+
+    static boolean isRetired(String m) {
+        return m == null || m.isEmpty() || m.startsWith("gemini-1") || m.startsWith("gemini-2.0") || m.equals("gemini-2.5-flash");
+    }
     static void setModel(Context c, String v) { p(c).edit().putString("model", v.trim()).apply(); }
 
     static String subject(Context c) { return p(c).getString("subject", ""); }
