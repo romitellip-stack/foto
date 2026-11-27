@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ helvia-lezioni ]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: Chiave di firma
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_B64 }}" ]; then echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/helvia-lezioni.jks;
+          else keytool -genkeypair -keystore app/helvia-lezioni.jks -storepass helvialezioni -keypass helvialezioni -alias helvia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Helvia Creative Studio, O=Helvia, C=IT"; fi
 
       - name: Compila APK
         run: gradle assembleRelease --no-daemon --stacktrace
