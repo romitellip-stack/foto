@@ -160,37 +160,50 @@ public class TranscribeService extends Service {
         stage(job, "Analisi della registrazione…", 1);
         if (job.durationMs <= 0) job.durationMs = readDuration(uri);
 
-        // 1) Preparazione delle parti
+        // 1) Preparazione delle parti: conversione in WAV 16 kHz mono a blocchi di 20 minuti
         List<Part> parts = new ArrayList<>();
         File cache = new File(getCacheDir(), "parts_" + job.id);
-        boolean single = job.durationMs > 0 && job.durationMs <= SEGMENT_MS * 5 / 4;
-        if (single) {
-            parts.add(Part.whole(0, job.durationMs));
-        } else {
-            List<AudioSplitter.Chunk> chunks = null;
-            if (!allSegmentsDone(dir, job)) {
+        List<AudioSplitter.Chunk> chunks = null;
+        String convError = null;
+        if (!allSegmentsDone(dir, job)) {
+            JobStore.deleteDir(cache);
+            cache.mkdirs();
+            final long totalUs = job.durationMs * 1000;
+            stage(job, "Conversione dell'audio…", 2);
+            try {
+                chunks = Transcoder.toWavParts(this, uri, cache, SEGMENT_MS * 1000, doneUs -> {
+                    String pct = totalUs > 0 ? " " + Math.min(100, (int) (doneUs * 100 / totalUs)) + "%" : " " + Prompts.hms(doneUs / 1000);
+                    stage(job, "Conversione dell'audio…" + pct, 2 + (totalUs > 0 ? (int) (3 * doneUs / totalUs) : 0));
+                }, cancel);
+            } catch (GeminiClient.CancelledException ce) {
+                throw ce;
+            } catch (Exception e) {
+                convError = e.getMessage();
+                JobStore.deleteDir(cache);
                 cache.mkdirs();
-                stage(job, "Divisione in parti da 20 minuti…", 2);
                 try {
-                    final long totalUs = job.durationMs * 1000;
-                    chunks = AudioSplitter.split(this, uri, cache, SEGMENT_MS * 1000, doneUs -> {
-                        if (totalUs > 0) stage(job, "Divisione in parti da 20 minuti… " + (int) (doneUs * 100 / totalUs) + "%", 2);
-                    }, cancel);
+                    // piano B: divisione senza conversione
+                    chunks = AudioSplitter.split(this, uri, cache, SEGMENT_MS * 1000, null, cancel);
                 } catch (GeminiClient.CancelledException ce) {
                     throw ce;
-                } catch (Exception e) {
+                } catch (Exception e2) {
                     chunks = null;
                 }
             }
-            if (chunks != null) {
-                for (AudioSplitter.Chunk c : chunks) parts.add(Part.chunk(c));
-                if (job.durationMs <= 0 && !chunks.isEmpty()) job.durationMs = chunks.get(chunks.size() - 1).endUs / 1000;
-            } else {
-                // formato non divisibile (o tutto già trascritto): stesso file, intervalli di tempo
-                long dur = job.durationMs > 0 ? job.durationMs : SEGMENT_MS;
-                for (long s = 0; s < dur; s += SEGMENT_MS) parts.add(Part.range(s, Math.min(dur, s + SEGMENT_MS)));
+        }
+        if (chunks != null) {
+            for (AudioSplitter.Chunk c : chunks) parts.add(Part.chunk(c));
+            long last = chunks.get(chunks.size() - 1).endUs / 1000;
+            if (last > 0) job.durationMs = last;
+        } else {
+            // piano C (o tutto già trascritto): file originale, intervalli di tempo
+            long dur = job.durationMs > 0 ? job.durationMs : SEGMENT_MS;
+            for (long s = 0; s < dur; s += SEGMENT_MS) parts.add(Part.range(s, Math.min(dur, s + SEGMENT_MS)));
+            if (convError != null && !allSegmentsDone(dir, job)) {
+                stage(job, "Conversione non riuscita (" + convError + "): invio il file originale…", 4);
             }
         }
+        final String srcInfo = "formato " + Transcoder.sourceMime(this, uri) + (job.name.contains(".") ? ", ." + job.name.substring(job.name.lastIndexOf('.') + 1) : "");
 
         // 2) Trascrizione parte per parte (le parti già fatte vengono saltate: si riprende dopo un'interruzione)
         int n = parts.size();
@@ -231,7 +244,13 @@ public class TranscribeService extends Service {
                     withRetry(job, label, () -> { api.waitActive(fUp, cancel); return null; });
                     stage(job, label + " · trascrizione e correzione…", base + (int) (span * 0.55));
                     final String prompt = Prompts.segment(job, i, n, p.startMs, p.endMs, p.chunk == null && n > 1, previousTail);
-                    String text = withRetry(job, label, () -> api.generate(job.model, Prompts.system(job), fUp, prompt));
+                    String text;
+                    try {
+                        text = withRetry(job, label, () -> api.generate(job.model, Prompts.system(job), fUp, prompt));
+                    } catch (GeminiClient.ApiException ae) {
+                        if (ae.code == 400) throw new IOException(ae.getMessage() + " [" + label + ", " + fUp.mime + ", " + srcInfo + "]");
+                        throw ae;
+                    }
                     text = Prompts.cleanOutput(text);
                     writeText(seg, text);
                     previousTail = tail(text, 700);

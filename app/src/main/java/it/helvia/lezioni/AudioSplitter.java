@@ -180,7 +180,7 @@ public final class AudioSplitter {
         };
     }
 
-    private static byte[] wavHeader(long dataLen, int rate, int ch, int bits, boolean isFloat) {
+    static byte[] wavHeader(long dataLen, int rate, int ch, int bits, boolean isFloat) {
         ByteBuffer h = ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         int byteRate = rate * ch * bits / 8;
         h.put("RIFF".getBytes()).putInt((int) Math.min(0xFFFFFFFFL, dataLen + 36)).put("WAVE".getBytes());
